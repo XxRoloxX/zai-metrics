@@ -1,0 +1,40 @@
+name: zai
+
+services:
+  db:
+    image: timescale/timescaledb:2.32.3-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zai
+      POSTGRES_DB: zai
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run deploy/init-env.sh first}
+      PGDATA: /pgdata
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - pgdata:/pgdata
+    healthcheck:
+      # TCP on purpose: the temporary server used during first start has no TCP listener.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "zai", "-d", "zai"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: zai
+      PGDATABASE: zai
+      PGPASSWORD: ${DB_PASSWORD}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run deploy/init-env.sh first}
+      TOKEN_TTL_SECONDS: ${TOKEN_TTL_SECONDS:-3600}
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
