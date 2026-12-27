@@ -1,0 +1,4 @@
+# Caddy obtains the certificate itself and redirects http:// to https://.
+{$DOMAIN} {
+	reverse_proxy api:3000
+}
