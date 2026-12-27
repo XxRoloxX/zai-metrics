@@ -1,0 +1,27 @@
+import { createServer } from 'node:http';
+import { config } from './config.ts';
+import { ensureAdmin, migrate, pool, waitForDatabase } from './db.ts';
+import { handle } from './http/router.ts';
+import { log } from './logger.ts';
+import { authRoutes } from './routes/auth.ts';
+import { healthRoutes } from './routes/health.ts';
+import { measurementRoutes } from './routes/measurements.ts';
+import { sensorRoutes } from './routes/sensors.ts';
+import { seriesRoutes } from './routes/series.ts';
+
+await waitForDatabase();
+await migrate();
+await ensureAdmin();
+
+const server = createServer(
+  handle([...healthRoutes, ...authRoutes, ...seriesRoutes, ...sensorRoutes, ...measurementRoutes]),
+);
+server.listen(config.port, () => log.info('listening', { port: config.port }));
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    log.info('shutting down', { signal });
+    server.close(() => void pool.end().then(() => process.exit(0)));
+    server.closeIdleConnections();
+  });
+}
