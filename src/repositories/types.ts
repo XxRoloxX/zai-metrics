@@ -1,5 +1,5 @@
 // What the routes need from storage. The adapters are in ./postgres.
-import type { Sensor, SensorIdentity, Series, SeriesInput } from '../domain.ts';
+import type { Measurement, Range, Sensor, SensorIdentity, Series, SeriesInput } from '../domain.ts';
 
 export interface SeriesRepository {
   list(): Promise<Series[]>;
@@ -19,4 +19,27 @@ export interface SensorRepository {
   create(sensor: { name: string; seriesId: number; keyHash: Buffer }): Promise<Sensor | 'unknown-series'>;
   /** False when there is no such sensor. Its results stay. */
   revoke(id: number): Promise<boolean>;
+}
+
+export interface MeasurementFilter {
+  /** All series when undefined; none when empty. */
+  seriesIds: number[] | undefined;
+  from: Date | undefined;
+  to: Date | undefined;
+  newestFirst: boolean;
+  limit: number;
+}
+
+export interface MeasurementRepository {
+  list(filter: MeasurementFilter): Promise<Measurement[]>;
+  find(id: number): Promise<Measurement | null>;
+  /**
+   * Stores a result unless the series range excludes it, and records when the sensor last sent one.
+   * `sensor-gone` when the sensor or its series was removed in the meantime.
+   */
+  add(
+    sensor: SensorIdentity,
+    value: number,
+    measuredAt: Date,
+  ): Promise<Measurement | 'sensor-gone' | { outOfRange: Range }>;
 }

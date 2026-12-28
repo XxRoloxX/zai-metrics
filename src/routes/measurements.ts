@@ -1,18 +1,13 @@
 import type { IncomingMessage } from 'node:http';
 import { sha256 } from '../crypto.ts';
-import { pool, transaction } from '../db.ts';
 import type { SensorIdentity } from '../domain.ts';
 import { HttpError, notFound, unauthorized } from '../http/problem.ts';
 import type { Route } from '../http/router.ts';
-import { MAX_INT4, parseId, parseTimestamp, Validator } from '../http/validation.ts';
+import { MAX_INT4, parseTimestamp, pathId, Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
-import type { SensorRepository } from '../repositories/types.ts';
+import type { MeasurementFilter, MeasurementRepository, SensorRepository } from '../repositories/types.ts';
 
-const COLUMNS = 'id, series_id AS "seriesId", sensor_id AS "sensorId", value, measured_at AS "timestamp"';
 const MAX_FUTURE_MS = 5 * 60_000;
-
-// bigint arrives from PostgreSQL as a string.
-const toMeasurement = (row: Record<string, unknown>) => ({ ...row, id: Number(row.id) });
 
 const badKey = () => unauthorized('A valid sensor API key is required in the X-API-Key header');
 
@@ -24,7 +19,7 @@ async function requireSensor(request: IncomingMessage, sensors: SensorRepository
   return sensor;
 }
 
-async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
+function parseMeasurement(body: Record<string, unknown>) {
   const check = new Validator(body);
   const value = check.number('value');
   let measuredAt = new Date();
@@ -36,82 +31,62 @@ async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
     } else measuredAt = parsed;
   }
   check.check();
-
-  return transaction(pool, async (client) => {
-    // Lock order: series first, then sensor. It matches deleting a series.
-    const series = await client.query('SELECT min_value, max_value FROM series WHERE id = $1 FOR SHARE', [
-      sensor.seriesId,
-    ]);
-    // Fails if the sensor was deregistered in the meantime.
-    const active = await client.query(
-      'UPDATE sensors SET last_measurement_at = now() WHERE id = $1 AND revoked_at IS NULL',
-      [sensor.id],
-    );
-    if (!series.rowCount || !active.rowCount) throw badKey();
-
-    const { min_value: min, max_value: max } = series.rows[0];
-    if (value < min || value > max) {
-      const message = `${value} is outside the allowed range [${min}, ${max}] of the series`;
-      throw new HttpError(422, `value ${message}`, { errors: [{ field: 'value', message }] });
-    }
-    const { rows } = await client.query(
-      `INSERT INTO measurements (series_id, sensor_id, value, measured_at)
-       VALUES ($1, $2, $3, $4) RETURNING ${COLUMNS}`,
-      [sensor.seriesId, sensor.id, value, measuredAt],
-    );
-    return toMeasurement(rows[0]);
-  });
+  return { value, measuredAt };
 }
 
-function parseQuery(query: URLSearchParams) {
-  const conditions: string[] = [];
-  const values: unknown[] = [];
-  const where = (condition: string, value: unknown) => {
-    values.push(value);
-    conditions.push(condition.replace('?', `$${values.length}`));
-  };
-  const bad = (field: string, message: string) =>
-    new HttpError(400, `${field} ${message}`, { errors: [{ field, message }] });
+const badQuery = (field: string, message: string) =>
+  new HttpError(400, `${field} ${message}`, { errors: [{ field, message }] });
 
-  const series = query.get('series');
-  if (series !== null) {
-    const parts = series.split(',').map((part) => part.trim());
-    if (!parts.every((part) => /^\d+$/.test(part))) throw bad('series', 'must be a comma-separated list of identifiers');
-    where('series_id = ANY(?::int[])', parts.map(Number).filter((id) => id <= MAX_INT4));
-  }
+function parseSeriesIds(raw: string | null): number[] | undefined {
+  if (raw === null) return undefined;
+  const parts = raw.split(',').map((part) => part.trim());
+  if (!parts.every((part) => /^\d+$/.test(part))) throw badQuery('series', 'must be a comma-separated list of identifiers');
+  // Identifiers too large for the database cannot exist, so they match nothing.
+  return parts.map(Number).filter((id) => id <= MAX_INT4);
+}
 
-  for (const [name, operator] of [['from', '>='], ['to', '<=']] as const) {
-    const raw = query.get(name);
-    if (raw === null) continue;
-    const date = parseTimestamp(raw);
-    if (!date) throw bad(name, 'must be ISO 8601 with a time zone');
-    where(`measured_at ${operator} ?`, date);
-  }
+function parseTime(query: URLSearchParams, name: 'from' | 'to'): Date | undefined {
+  const raw = query.get(name);
+  if (raw === null) return undefined;
+  const time = parseTimestamp(raw);
+  if (!time) throw badQuery(name, 'must be ISO 8601 with a time zone');
+  return time;
+}
+
+function parseFilter(query: URLSearchParams): MeasurementFilter {
+  const seriesIds = parseSeriesIds(query.get('series'));
+  const from = parseTime(query, 'from');
+  const to = parseTime(query, 'to');
 
   const sort = query.get('sort') ?? 'timestamp';
-  if (sort !== 'timestamp' && sort !== '-timestamp') throw bad('sort', 'must be timestamp or -timestamp');
+  if (sort !== 'timestamp' && sort !== '-timestamp') throw badQuery('sort', 'must be timestamp or -timestamp');
 
   const rawLimit = query.get('limit') ?? '1000';
   const limit = Number(rawLimit);
-  if (!/^\d+$/.test(rawLimit) || limit < 1 || limit > 10_000) throw bad('limit', 'must be between 1 and 10000');
+  if (!/^\d+$/.test(rawLimit) || limit < 1 || limit > 10_000) throw badQuery('limit', 'must be between 1 and 10000');
 
-  return { conditions, values, direction: sort === '-timestamp' ? 'DESC' : 'ASC', limit };
+  return { seriesIds, from, to, newestFirst: sort === '-timestamp', limit };
 }
 
-export function measurementRoutes(sensors: SensorRepository): Route[] {
+export function measurementRoutes(measurements: MeasurementRepository, sensors: SensorRepository): Route[] {
+  async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
+    const { value, measuredAt } = parseMeasurement(body);
+    const result = await measurements.add(sensor, value, measuredAt);
+    if (result === 'sensor-gone') throw badKey();
+    if ('outOfRange' in result) {
+      const { minValue, maxValue } = result.outOfRange;
+      const message = `${value} is outside the allowed range [${minValue}, ${maxValue}] of the series`;
+      throw new HttpError(422, `value ${message}`, { errors: [{ field: 'value', message }] });
+    }
+    return result;
+  }
+
   return [
     {
       method: 'GET',
       path: /^\/api\/measurements$/,
       async handler({ url }) {
-        const { conditions, values, direction, limit } = parseQuery(url.searchParams);
-        const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-        const { rows } = await pool.query(
-          `SELECT ${COLUMNS} FROM measurements ${filter}
-           ORDER BY measured_at ${direction}, id ${direction} LIMIT $${values.length + 1}`,
-          [...values, limit],
-        );
-        return { status: 200, body: rows.map(toMeasurement) };
+        return { status: 200, body: await measurements.list(parseFilter(url.searchParams)) };
       },
     },
     {
@@ -139,11 +114,10 @@ export function measurementRoutes(sensors: SensorRepository): Route[] {
       method: 'GET',
       path: /^\/api\/measurements\/([^/]+)$/,
       async handler({ params }) {
-        const id = parseId(params[0] ?? '', Number.MAX_SAFE_INTEGER);
-        const { rows } =
-          id === null ? { rows: [] } : await pool.query(`SELECT ${COLUMNS} FROM measurements WHERE id = $1`, [id]);
-        if (!rows[0]) throw notFound('Measurement not found');
-        return { status: 200, body: toMeasurement(rows[0]) };
+        const id = pathId(params[0], 'Measurement', Number.MAX_SAFE_INTEGER);
+        const measurement = await measurements.find(id);
+        if (!measurement) throw notFound('Measurement not found');
+        return { status: 200, body: measurement };
       },
     },
   ];

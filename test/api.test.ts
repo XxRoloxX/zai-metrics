@@ -113,6 +113,13 @@ describe('API', () => {
     assert.match(lines[0]!, /REJECTED.*11.*outside the allowed range \[0, 10\]/);
   });
 
+  it('does not count a rejected result as the sensor\'s last one', async () => {
+    const lastSeen = async () => (await api('GET', `/api/sensors/${sensorId}`, { token })).json.lastMeasurementAt;
+    const before = await lastSeen();
+    assert.equal((await api('POST', '/api/measurements', { key, body: { value: 11 } })).status, 422);
+    assert.equal(await lastSeen(), before);
+  });
+
   it('hides a deregistered sensor and refuses its key', async () => {
     assert.equal((await api('DELETE', `/api/sensors/${sensorId}`, { token })).status, 204);
     assert.equal((await api('GET', `/api/sensors/${sensorId}`, { token })).status, 404);

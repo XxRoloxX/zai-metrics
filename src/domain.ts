@@ -22,3 +22,15 @@ export interface Sensor {
 
 /** What a valid API key says about its sender. */
 export type SensorIdentity = Pick<Sensor, 'id' | 'seriesId'>;
+
+export interface Measurement {
+  id: number;
+  seriesId: number;
+  sensorId: number;
+  value: number;
+  timestamp: Date;
+}
+
+export type Range = Pick<Series, 'minValue' | 'maxValue'>;
+
+export const isInRange = (value: number, { minValue, maxValue }: Range) => value >= minValue && value <= maxValue;

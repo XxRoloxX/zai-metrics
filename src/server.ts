@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { ensureAdmin, migrate, pool, waitForDatabase } from './db.ts';
 import { handle } from './http/router.ts';
 import { log } from './logger.ts';
+import { postgresMeasurements } from './repositories/postgres/measurements.ts';
 import { postgresSensors } from './repositories/postgres/sensors.ts';
 import { postgresSeries } from './repositories/postgres/series.ts';
 import { authRoutes } from './routes/auth.ts';
@@ -18,6 +19,7 @@ await ensureAdmin();
 
 const series = postgresSeries(pool);
 const sensors = postgresSensors(pool);
+const measurements = postgresMeasurements(pool);
 
 const server = createServer(
   handle([
@@ -25,7 +27,7 @@ const server = createServer(
     ...authRoutes,
     ...seriesRoutes(series, requireAdmin),
     ...sensorRoutes(sensors, requireAdmin),
-    ...measurementRoutes(sensors),
+    ...measurementRoutes(measurements, sensors),
   ]),
 );
 server.listen(config.port, () => log.info('listening', { port: config.port }));
