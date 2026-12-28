@@ -15,6 +15,7 @@ const SAMPLES: { name: string; unit: string; minValue: number; maxValue: number;
   { name: 'Memory use (laptop)', unit: '%', minValue: 0, maxValue: 100, color: '#b34700', icon: 'rect', signal: ['walk', 35, 75] },
   { name: 'Request rate (web server)', unit: 'req/s', minValue: 0, maxValue: 10_000, color: '#006e4f', icon: 'triangle', signal: ['sine', 50, 400] },
   { name: 'Request latency (web server)', unit: 'ms', minValue: 0, maxValue: 5000, color: '#6a3d9a', icon: 'diamond', signal: ['walk', 20, 180] },
+  { name: 'CPU temperature (laptop)', unit: '°C', minValue: 0, maxValue: 110, color: '#a3142f', icon: 'star', signal: ['walk', 40, 75] },
 ];
 
 let token = '';

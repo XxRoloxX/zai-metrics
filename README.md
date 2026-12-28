@@ -27,7 +27,7 @@ The API is at <http://localhost:3000>. The administrator login is `ADMIN_USERNAM
 `ADMIN_PASSWORD` from `.env`. The account is created on the first start; changing `.env`
 later does not change it (use `PUT /api/auth/password`).
 
-Load the sample data (4 series, 48 hourly results each, sent through the API):
+Load the sample data (5 series, 48 hourly results each, sent through the API):
 
 ```bash
 docker compose exec api node generator/seed.ts
