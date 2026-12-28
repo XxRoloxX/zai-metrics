@@ -22,10 +22,15 @@ export async function transaction<T>(pool: pg.Pool, work: (client: pg.PoolClient
   }
 }
 
+/** Fails when the database cannot answer. */
+export async function ping(): Promise<void> {
+  await pool.query('SELECT 1');
+}
+
 export async function waitForDatabase(attempts = 30): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await pool.query('SELECT 1');
+      await ping();
       return;
     } catch (error) {
       if (attempt >= attempts) throw error;

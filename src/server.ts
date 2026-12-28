@@ -1,8 +1,9 @@
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { adminGuard } from './auth.ts';
 import { ensureAdmin } from './bootstrap.ts';
 import { config } from './config.ts';
-import { migrate, pool, waitForDatabase } from './db.ts';
+import { migrate, ping, pool, waitForDatabase } from './db.ts';
 import { handle } from './http/router.ts';
 import { log } from './logger.ts';
 import { postgresMeasurements } from './repositories/postgres/measurements.ts';
@@ -29,7 +30,7 @@ await ensureAdmin(users);
 
 const server = createServer(
   handle([
-    ...healthRoutes,
+    ...healthRoutes(ping),
     ...authRoutes(users, sessions, requireAdmin),
     ...seriesRoutes(series, requireAdmin),
     ...sensorRoutes(sensors, requireAdmin),
@@ -38,10 +39,11 @@ const server = createServer(
 );
 server.listen(config.port, () => log.info('listening', { port: config.port }));
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    log.info('shutting down', { signal });
-    server.close(() => void pool.end().then(() => process.exit(0)));
-    server.closeIdleConnections();
-  });
+async function shutDown(signal: string) {
+  log.info('shutting down', { signal });
+  server.close();
+  await once(server, 'close');
+  await pool.end();
 }
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, shutDown);
