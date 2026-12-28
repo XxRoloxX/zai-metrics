@@ -1,5 +1,5 @@
 import express from 'express';
-import { adminGuard, sensorGuard } from './middleware/auth.ts';
+import { authenticate } from './middleware/auth.ts';
 import { sendProblem, unknownPath } from './middleware/errors.ts';
 import { securityHeaders } from './middleware/headers.ts';
 import type {
@@ -25,8 +25,6 @@ export interface Dependencies {
 }
 
 export function createApp({ ping, users, sessions, series, sensors, measurements }: Dependencies) {
-  const requireAdmin = adminGuard(sessions);
-
   const app = express();
   app.disable('x-powered-by');
   app.set('etag', false);
@@ -34,10 +32,12 @@ export function createApp({ ping, users, sessions, series, sensors, measurements
 
   app.use(securityHeaders);
   app.use('/api/health', healthRoutes(ping));
-  app.use('/api/auth', authRoutes(users, sessions, requireAdmin));
-  app.use('/api/series', seriesRoutes(series, requireAdmin));
-  app.use('/api/sensors', sensorRoutes(sensors, requireAdmin));
-  app.use('/api/measurements', measurementRoutes(measurements, sensorGuard(sensors)));
+  // After the health check, which must not depend on a session lookup.
+  app.use(authenticate(sessions));
+  app.use('/api/auth', authRoutes(users, sessions));
+  app.use('/api/series', seriesRoutes(series));
+  app.use('/api/sensors', sensorRoutes(sensors));
+  app.use('/api/measurements', measurementRoutes(measurements, sensors));
   app.use(unknownPath, sendProblem);
   return app;
 }

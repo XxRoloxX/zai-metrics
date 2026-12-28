@@ -125,6 +125,11 @@ describe('API', () => {
     }
   });
 
+  it('ignores a bad token on public paths and refuses it on administrator ones', async () => {
+    assert.equal((await api('GET', '/api/series', { token: 'bogus' })).status, 200);
+    assert.equal((await api('GET', '/api/sensors', { token: 'bogus' })).status, 401);
+  });
+
   it('checks the path, then the method, then Accept, then the token, then the body', async () => {
     const status = async (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
       (await fetch(url + path, { method, headers, body })).status;

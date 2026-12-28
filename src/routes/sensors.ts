@@ -1,8 +1,8 @@
-import type { RequestHandler } from 'express';
 import { randomSecret, sha256 } from '../crypto.ts';
 import { HttpError, notFound } from '../http/problem.ts';
 import { createRouter } from '../http/router.ts';
 import { parseId, pathId, Validator } from '../http/validation.ts';
+import { adminOnly } from '../middleware/auth.ts';
 import { jsonBody } from '../middleware/body.ts';
 import { allow } from '../middleware/negotiate.ts';
 import type { SensorRepository } from '../repositories/types.ts';
@@ -24,16 +24,16 @@ const unknownSeries = () =>
     errors: [{ field: 'seriesId', message: 'does not exist' }],
   });
 
-export function sensorRoutes(sensors: SensorRepository, requireAdmin: RequestHandler) {
+export function sensorRoutes(sensors: SensorRepository) {
   const router = createRouter();
 
   router
     .route('/')
     .all(allow('GET', 'POST'))
-    .get(requireAdmin, async (_req, res) => {
+    .get(adminOnly, async (_req, res) => {
       res.json(await sensors.list());
     })
-    .post(requireAdmin, ...jsonBody, async (req, res) => {
+    .post(adminOnly, ...jsonBody, async (req, res) => {
       const { name, seriesId } = parseSensor(req.body);
       if (seriesId === null) throw unknownSeries();
       const apiKey = randomSecret();
@@ -46,12 +46,12 @@ export function sensorRoutes(sensors: SensorRepository, requireAdmin: RequestHan
   router
     .route('/:id')
     .all(allow('GET', 'DELETE'))
-    .get(requireAdmin, async (req, res) => {
+    .get(adminOnly, async (req, res) => {
       const sensor = await sensors.find(pathId(req.params.id, 'Sensor'));
       if (!sensor) throw unknownSensor();
       res.json(sensor);
     })
-    .delete(requireAdmin, async (req, res) => {
+    .delete(adminOnly, async (req, res) => {
       if (!(await sensors.revoke(pathId(req.params.id, 'Sensor')))) throw unknownSensor();
       res.status(204).end();
     });

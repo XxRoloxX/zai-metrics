@@ -1,10 +1,10 @@
-import type { RequestHandler } from 'express';
 import { config } from '../config.ts';
 import { hashPassword, randomSecret, sha256, verifyPassword } from '../crypto.ts';
 import { HttpError, unauthorized } from '../http/problem.ts';
 import { createRouter } from '../http/router.ts';
 import { Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
+import { adminOnly } from '../middleware/auth.ts';
 import { jsonBody } from '../middleware/body.ts';
 import { allow } from '../middleware/negotiate.ts';
 import type { SessionRepository, UserRepository } from '../repositories/types.ts';
@@ -33,7 +33,7 @@ function parsePasswordChange(body: Record<string, unknown>) {
   return { currentPassword, newPassword };
 }
 
-export function authRoutes(users: UserRepository, sessions: SessionRepository, requireAdmin: RequestHandler) {
+export function authRoutes(users: UserRepository, sessions: SessionRepository) {
   const router = createRouter();
 
   router
@@ -59,7 +59,7 @@ export function authRoutes(users: UserRepository, sessions: SessionRepository, r
   router
     .route('/logout')
     .all(allow('POST'))
-    .post(requireAdmin, async (_req, res) => {
+    .post(adminOnly, async (_req, res) => {
       await sessions.remove(res.locals.session!.tokenHash);
       res.status(204).end();
     });
@@ -67,7 +67,7 @@ export function authRoutes(users: UserRepository, sessions: SessionRepository, r
   router
     .route('/password')
     .all(allow('PUT'))
-    .put(requireAdmin, ...jsonBody, async (req, res) => {
+    .put(adminOnly, ...jsonBody, async (req, res) => {
       const { userId, tokenHash } = res.locals.session!;
       const { currentPassword, newPassword } = parsePasswordChange(req.body);
 

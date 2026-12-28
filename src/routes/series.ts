@@ -1,8 +1,8 @@
-import type { RequestHandler } from 'express';
 import type { SeriesInput } from '../domain.ts';
 import { HttpError, notFound } from '../http/problem.ts';
 import { createRouter } from '../http/router.ts';
 import { pathId, Validator } from '../http/validation.ts';
+import { adminOnly } from '../middleware/auth.ts';
 import { jsonBody } from '../middleware/body.ts';
 import { allow } from '../middleware/negotiate.ts';
 import type { SeriesRepository } from '../repositories/types.ts';
@@ -23,7 +23,7 @@ function parseSeries(body: Record<string, unknown>): SeriesInput {
 
 const unknownSeries = () => notFound('Series not found');
 
-export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHandler) {
+export function seriesRoutes(series: SeriesRepository) {
   const router = createRouter();
 
   router
@@ -32,7 +32,7 @@ export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHand
     .get(async (_req, res) => {
       res.json(await series.list());
     })
-    .post(requireAdmin, ...jsonBody, async (req, res) => {
+    .post(adminOnly, ...jsonBody, async (req, res) => {
       const created = await series.create(parseSeries(req.body));
       res.status(201).location(`/api/series/${created.id}`).json(created);
     });
@@ -45,7 +45,7 @@ export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHand
       if (!found) throw unknownSeries();
       res.json(found);
     })
-    .put(requireAdmin, ...jsonBody, async (req, res) => {
+    .put(adminOnly, ...jsonBody, async (req, res) => {
       const id = pathId(req.params.id, 'Series');
       const result = await series.update(id, parseSeries(req.body));
       if (result === 'missing') throw unknownSeries();
@@ -54,7 +54,7 @@ export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHand
       }
       res.json(result);
     })
-    .delete(requireAdmin, async (req, res) => {
+    .delete(adminOnly, async (req, res) => {
       if (!(await series.remove(pathId(req.params.id, 'Series')))) throw unknownSeries();
       res.status(204).end();
     });

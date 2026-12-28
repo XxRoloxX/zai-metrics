@@ -1,14 +1,14 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler } from 'express';
 import type { SensorIdentity } from '../domain.ts';
 import { HttpError, notFound } from '../http/problem.ts';
 import { createRouter } from '../http/router.ts';
 import { MAX_INT4, parseTimestamp, pathId, Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
-import { badKey } from '../middleware/auth.ts';
+import { badKey, sensorGuard } from '../middleware/auth.ts';
 import { jsonBody } from '../middleware/body.ts';
 import { toHttpError } from '../middleware/errors.ts';
 import { allow } from '../middleware/negotiate.ts';
-import type { MeasurementFilter, MeasurementRepository } from '../repositories/types.ts';
+import type { MeasurementFilter, MeasurementRepository, SensorRepository } from '../repositories/types.ts';
 
 const MAX_FUTURE_MS = 5 * 60_000;
 
@@ -71,8 +71,9 @@ const logRejection: ErrorRequestHandler = (error, _req, res, next) => {
   next(error);
 };
 
-export function measurementRoutes(measurements: MeasurementRepository, requireSensor: RequestHandler) {
+export function measurementRoutes(measurements: MeasurementRepository, sensors: SensorRepository) {
   const router = createRouter();
+  const sensorOnly = sensorGuard(sensors);
 
   async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
     const { value, measuredAt } = parseMeasurement(body);
@@ -94,7 +95,7 @@ export function measurementRoutes(measurements: MeasurementRepository, requireSe
       const query = new URL(req.originalUrl, 'http://localhost').searchParams;
       res.json(await measurements.list(parseFilter(query)));
     })
-    .post(requireSensor, ...jsonBody, async (req, res) => {
+    .post(sensorOnly, ...jsonBody, async (req, res) => {
       const measurement = await store(res.locals.sensor!, req.body);
       res.status(201).location(`/api/measurements/${measurement.id}`).json(measurement);
     });

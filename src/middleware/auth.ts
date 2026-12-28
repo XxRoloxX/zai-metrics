@@ -11,7 +11,7 @@ export interface Session {
 
 declare global {
   namespace Express {
-    // Set by the guards below for the handlers that follow them.
+    // Set by the middleware below for the handlers that follow it.
     interface Locals {
       session?: Session;
       sensor?: SensorIdentity;
@@ -19,18 +19,27 @@ declare global {
   }
 }
 
-/** Administrator operations: a valid, unexpired bearer token or 401. */
-export function adminGuard(sessions: SessionRepository): RequestHandler {
+/**
+ * Records who is calling when the request carries a valid, unexpired bearer token.
+ * It never rejects: public paths ignore the token, and `adminOnly` refuses the others.
+ */
+export function authenticate(sessions: SessionRepository): RequestHandler {
   return async (req, res, next) => {
     const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization ?? '')?.[1];
-    if (!token) throw unauthorized('A bearer token is required');
-    const tokenHash = sha256(token);
-    const userId = await sessions.findUserId(tokenHash);
-    if (userId === null) throw unauthorized('The token is invalid or has expired');
-    res.locals.session = { userId, tokenHash };
+    if (token) {
+      const tokenHash = sha256(token);
+      const userId = await sessions.findUserId(tokenHash);
+      if (userId !== null) res.locals.session = { userId, tokenHash };
+    }
     next();
   };
 }
+
+/** Administrator operations: 401 unless `authenticate` found a session. */
+export const adminOnly: RequestHandler = (_req, res, next) => {
+  if (!res.locals.session) throw unauthorized('A valid bearer token is required');
+  next();
+};
 
 export const badKey = () => unauthorized('A valid sensor API key is required in the X-API-Key header');
 
