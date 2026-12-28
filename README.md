@@ -136,7 +136,7 @@ erDiagram
 - All SQL uses parameters.
 - Login returns a random bearer token valid for one hour; only its SHA-256 is stored, and
   logout deletes it.
-- Every administrator operation checks the token on the server ([src/auth.ts](src/auth.ts)).
+- Every administrator operation checks the token on the server ([src/middleware/auth.ts](src/middleware/auth.ts)).
 - Sensor keys are 256 random bits, stored only as SHA-256.
 - Errors are RFC 9457 Problem Details without stack traces; request bodies are limited to 16 KiB.
 

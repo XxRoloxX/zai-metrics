@@ -130,7 +130,9 @@ describe('API', () => {
       (await fetch(url + path, { method, headers, body })).status;
     const xml = { Accept: 'application/xml' };
     assert.equal(await status('GET', '/api/nothing', xml), 404);
-    assert.equal(await status('GET', '/api/series/'), 404);
+    // Express treats a mount point with and without the slash alike, but nothing below it.
+    assert.equal(await status('GET', '/api/series/'), 200);
+    assert.equal(await status('GET', `/api/series/${seriesId}/`), 404);
     assert.equal(await status('GET', '/API/series'), 404);
     assert.equal(await status('DELETE', '/api/series', xml), 405);
     assert.equal(await status('POST', '/api/series', xml), 406);

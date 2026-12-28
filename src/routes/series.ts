@@ -1,8 +1,10 @@
 import type { RequestHandler } from 'express';
 import type { SeriesInput } from '../domain.ts';
 import { HttpError, notFound } from '../http/problem.ts';
-import { allow, createRouter, jsonBody } from '../http/middleware.ts';
+import { createRouter } from '../http/router.ts';
 import { pathId, Validator } from '../http/validation.ts';
+import { jsonBody } from '../middleware/body.ts';
+import { allow } from '../middleware/negotiate.ts';
 import type { SeriesRepository } from '../repositories/types.ts';
 
 function parseSeries(body: Record<string, unknown>): SeriesInput {
@@ -25,7 +27,7 @@ export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHand
   const router = createRouter();
 
   router
-    .route('/api/series')
+    .route('/')
     .all(allow('GET', 'POST'))
     .get(async (_req, res) => {
       res.json(await series.list());
@@ -36,7 +38,7 @@ export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHand
     });
 
   router
-    .route('/api/series/:id')
+    .route('/:id')
     .all(allow('GET', 'PUT', 'DELETE'))
     .get(async (req, res) => {
       const found = await series.find(pathId(req.params.id, 'Series'));

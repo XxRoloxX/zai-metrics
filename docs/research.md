@@ -81,7 +81,7 @@ Not done: rate limiting of logins, refresh tokens, CORS headers (the UI is meant
 ## Gotchas
 
 - The API sends `Content-Security-Policy: default-src 'none'` on every response
-  (`src/http/middleware.ts`). Serving the E2 front end from this process needs a different policy for
+  (`src/middleware/headers.ts`). Serving the E2 front end from this process needs a different policy for
   static files, or the page will load nothing.
 - Unknown paths return a 404 problem document, so static file serving must be added.
 - `ADMIN_PASSWORD` and `DB_PASSWORD` in `.env` only apply when the database is first created.

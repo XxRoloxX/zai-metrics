@@ -1,8 +1,8 @@
 import type { RequestHandler } from 'express';
-import { sha256 } from './crypto.ts';
-import type { SensorIdentity } from './domain.ts';
-import { unauthorized } from './http/problem.ts';
-import type { SensorRepository, SessionRepository } from './repositories/types.ts';
+import { sha256 } from '../crypto.ts';
+import type { SensorIdentity } from '../domain.ts';
+import { unauthorized } from '../http/problem.ts';
+import type { SensorRepository, SessionRepository } from '../repositories/types.ts';
 
 export interface Session {
   userId: number;

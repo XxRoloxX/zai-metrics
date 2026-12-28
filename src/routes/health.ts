@@ -1,12 +1,13 @@
-import { allow, createRouter } from '../http/middleware.ts';
 import { HttpError } from '../http/problem.ts';
+import { createRouter } from '../http/router.ts';
 import { log } from '../logger.ts';
+import { allow } from '../middleware/negotiate.ts';
 
 export function healthRoutes(ping: () => Promise<void>) {
   const router = createRouter();
 
   router
-    .route('/api/health')
+    .route('/')
     .all(allow('GET'))
     .get(async (_req, res) => {
       try {

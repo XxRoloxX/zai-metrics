@@ -1,8 +1,10 @@
 import type { RequestHandler } from 'express';
 import { randomSecret, sha256 } from '../crypto.ts';
 import { HttpError, notFound } from '../http/problem.ts';
-import { allow, createRouter, jsonBody } from '../http/middleware.ts';
+import { createRouter } from '../http/router.ts';
 import { parseId, pathId, Validator } from '../http/validation.ts';
+import { jsonBody } from '../middleware/body.ts';
+import { allow } from '../middleware/negotiate.ts';
 import type { SensorRepository } from '../repositories/types.ts';
 
 function parseSensor(body: Record<string, unknown>) {
@@ -26,7 +28,7 @@ export function sensorRoutes(sensors: SensorRepository, requireAdmin: RequestHan
   const router = createRouter();
 
   router
-    .route('/api/sensors')
+    .route('/')
     .all(allow('GET', 'POST'))
     .get(requireAdmin, async (_req, res) => {
       res.json(await sensors.list());
@@ -42,7 +44,7 @@ export function sensorRoutes(sensors: SensorRepository, requireAdmin: RequestHan
     });
 
   router
-    .route('/api/sensors/:id')
+    .route('/:id')
     .all(allow('GET', 'DELETE'))
     .get(requireAdmin, async (req, res) => {
       const sensor = await sensors.find(pathId(req.params.id, 'Sensor'));

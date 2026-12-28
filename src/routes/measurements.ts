@@ -1,10 +1,13 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import { badKey } from '../auth.ts';
 import type { SensorIdentity } from '../domain.ts';
-import { allow, createRouter, jsonBody, toHttpError } from '../http/middleware.ts';
 import { HttpError, notFound } from '../http/problem.ts';
+import { createRouter } from '../http/router.ts';
 import { MAX_INT4, parseTimestamp, pathId, Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
+import { badKey } from '../middleware/auth.ts';
+import { jsonBody } from '../middleware/body.ts';
+import { toHttpError } from '../middleware/errors.ts';
+import { allow } from '../middleware/negotiate.ts';
 import type { MeasurementFilter, MeasurementRepository } from '../repositories/types.ts';
 
 const MAX_FUTURE_MS = 5 * 60_000;
@@ -84,7 +87,7 @@ export function measurementRoutes(measurements: MeasurementRepository, requireSe
   }
 
   router
-    .route('/api/measurements')
+    .route('/')
     .all(allow('GET', 'POST'))
     .get(async (req, res) => {
       // Not req.query: a repeated parameter must not turn into an array.
@@ -97,7 +100,7 @@ export function measurementRoutes(measurements: MeasurementRepository, requireSe
     });
 
   router
-    .route('/api/measurements/:id')
+    .route('/:id')
     .all(allow('GET'))
     .get(async (req, res) => {
       const id = pathId(req.params.id, 'Measurement', Number.MAX_SAFE_INTEGER);
