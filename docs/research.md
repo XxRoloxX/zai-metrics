@@ -6,7 +6,8 @@ As of 27 Dec 2026. "Verified" means run or read from the source at that time.
 
 | Topic | Decision |
 | --- | --- |
-| Language | TypeScript on Node.js, as few dependencies as possible (Express at most; none was needed) |
+| Language | TypeScript on Node.js, as few dependencies as possible |
+| HTTP framework | Express 5 since 28 Dec 2026 (before that, a small router on `node:http`) |
 | Database | TimescaleDB |
 | Domain | general metrics (air quality until 28 Dec 2026); Prometheus is only the model for the topic, the course contract stays |
 | Repository | private GitHub repository |
@@ -17,9 +18,9 @@ As of 27 Dec 2026. "Verified" means run or read from the source at that time.
 Go was asked about first. It is not on the T1 list, so it was dropped, although the black-box
 tests would not notice.
 
-Node.js covers what the API needs without packages (verified on Node 26):
+Node.js covers much of what the API needs without packages (verified on Node 26):
 
-- `node:http` for the server;
+- `node:http` for the server (Express runs on it);
 - `crypto.argon2` for Argon2id (Node 24.7+);
 - type stripping, so `.ts` files run without a build step (`erasableSyntaxOnly` is on:
   no enums, namespaces or parameter properties, and imports end in `.ts`).
@@ -80,7 +81,7 @@ Not done: rate limiting of logins, refresh tokens, CORS headers (the UI is meant
 ## Gotchas
 
 - The API sends `Content-Security-Policy: default-src 'none'` on every response
-  (`src/http/router.ts`). Serving the E2 front end from this process needs a different policy for
+  (`src/http/middleware.ts`). Serving the E2 front end from this process needs a different policy for
   static files, or the page will load nothing.
 - Unknown paths return a 404 problem document, so static file serving must be added.
 - `ADMIN_PASSWORD` and `DB_PASSWORD` in `.env` only apply when the database is first created.

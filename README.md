@@ -9,9 +9,9 @@ the user interface comes in E2.
 
 | Part | Choice | Why |
 | --- | --- | --- |
-| Backend | TypeScript on Node.js, `node:http` | No framework needed; Node runs `.ts` files directly and has Argon2id built in. |
+| Backend | TypeScript on Node.js with Express 5 | Routing and middleware for auth, body parsing and errors; Node runs `.ts` files directly and has Argon2id built in. |
 | Database | TimescaleDB (PostgreSQL 18) | Relational, with foreign keys and constraints, and partitions results by time. |
-| Dependencies | `pg` at run time; `typescript` and type packages for checking | |
+| Dependencies | `express` and `pg` at run time; `typescript` and type packages for checking | |
 | Deployment | Docker Compose, Caddy for HTTPS | The same files run locally and on a server. |
 
 ## Run locally

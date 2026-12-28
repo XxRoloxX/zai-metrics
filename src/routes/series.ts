@@ -1,7 +1,7 @@
-import type { RequireAdmin } from '../auth.ts';
+import type { RequestHandler } from 'express';
 import type { SeriesInput } from '../domain.ts';
 import { HttpError, notFound } from '../http/problem.ts';
-import type { Route } from '../http/router.ts';
+import { allow, createRouter, jsonBody } from '../http/middleware.ts';
 import { pathId, Validator } from '../http/validation.ts';
 import type { SeriesRepository } from '../repositories/types.ts';
 
@@ -21,56 +21,41 @@ function parseSeries(body: Record<string, unknown>): SeriesInput {
 
 const unknownSeries = () => notFound('Series not found');
 
-export function seriesRoutes(series: SeriesRepository, requireAdmin: RequireAdmin): Route[] {
-  return [
-    {
-      method: 'GET',
-      path: /^\/api\/series$/,
-      async handler() {
-        return { status: 200, body: await series.list() };
-      },
-    },
-    {
-      method: 'POST',
-      path: /^\/api\/series$/,
-      async handler({ request, json }) {
-        await requireAdmin(request);
-        const created = await series.create(parseSeries(await json()));
-        return { status: 201, body: created, headers: { Location: `/api/series/${created.id}` } };
-      },
-    },
-    {
-      method: 'GET',
-      path: /^\/api\/series\/([^/]+)$/,
-      async handler({ params }) {
-        const found = await series.find(pathId(params[0], 'Series'));
-        if (!found) throw unknownSeries();
-        return { status: 200, body: found };
-      },
-    },
-    {
-      method: 'PUT',
-      path: /^\/api\/series\/([^/]+)$/,
-      async handler({ request, params, json }) {
-        await requireAdmin(request);
-        const body = await json();
-        const id = pathId(params[0], 'Series');
-        const result = await series.update(id, parseSeries(body));
-        if (result === 'missing') throw unknownSeries();
-        if (result === 'excludes-results') {
-          throw new HttpError(409, 'The new range excludes results already stored in this series');
-        }
-        return { status: 200, body: result };
-      },
-    },
-    {
-      method: 'DELETE',
-      path: /^\/api\/series\/([^/]+)$/,
-      async handler({ request, params }) {
-        await requireAdmin(request);
-        if (!(await series.remove(pathId(params[0], 'Series')))) throw unknownSeries();
-        return { status: 204 };
-      },
-    },
-  ];
+export function seriesRoutes(series: SeriesRepository, requireAdmin: RequestHandler) {
+  const router = createRouter();
+
+  router
+    .route('/api/series')
+    .all(allow('GET', 'POST'))
+    .get(async (_req, res) => {
+      res.json(await series.list());
+    })
+    .post(requireAdmin, ...jsonBody, async (req, res) => {
+      const created = await series.create(parseSeries(req.body));
+      res.status(201).location(`/api/series/${created.id}`).json(created);
+    });
+
+  router
+    .route('/api/series/:id')
+    .all(allow('GET', 'PUT', 'DELETE'))
+    .get(async (req, res) => {
+      const found = await series.find(pathId(req.params.id, 'Series'));
+      if (!found) throw unknownSeries();
+      res.json(found);
+    })
+    .put(requireAdmin, ...jsonBody, async (req, res) => {
+      const id = pathId(req.params.id, 'Series');
+      const result = await series.update(id, parseSeries(req.body));
+      if (result === 'missing') throw unknownSeries();
+      if (result === 'excludes-results') {
+        throw new HttpError(409, 'The new range excludes results already stored in this series');
+      }
+      res.json(result);
+    })
+    .delete(requireAdmin, async (req, res) => {
+      if (!(await series.remove(pathId(req.params.id, 'Series')))) throw unknownSeries();
+      res.status(204).end();
+    });
+
+  return router;
 }

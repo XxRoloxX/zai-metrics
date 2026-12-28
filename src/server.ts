@@ -1,10 +1,10 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { adminGuard } from './auth.ts';
+import { adminGuard, sensorGuard } from './auth.ts';
 import { ensureAdmin } from './bootstrap.ts';
 import { config } from './config.ts';
 import { migrate, ping, pool, waitForDatabase } from './db.ts';
-import { handle } from './http/router.ts';
+import { createApp } from './http/app.ts';
 import { log } from './logger.ts';
 import { postgresMeasurements } from './repositories/postgres/measurements.ts';
 import { postgresSensors } from './repositories/postgres/sensors.ts';
@@ -23,20 +23,20 @@ const series = postgresSeries(pool);
 const sensors = postgresSensors(pool);
 const measurements = postgresMeasurements(pool);
 const requireAdmin = adminGuard(sessions);
+const requireSensor = sensorGuard(sensors);
 
 await waitForDatabase();
 await migrate();
 await ensureAdmin(users);
 
-const server = createServer(
-  handle([
-    ...healthRoutes(ping),
-    ...authRoutes(users, sessions, requireAdmin),
-    ...seriesRoutes(series, requireAdmin),
-    ...sensorRoutes(sensors, requireAdmin),
-    ...measurementRoutes(measurements, sensors),
-  ]),
-);
+const app = createApp([
+  healthRoutes(ping),
+  authRoutes(users, sessions, requireAdmin),
+  seriesRoutes(series, requireAdmin),
+  sensorRoutes(sensors, requireAdmin),
+  measurementRoutes(measurements, requireSensor),
+]);
+const server = createServer(app);
 server.listen(config.port, () => log.info('listening', { port: config.port }));
 
 async function shutDown(signal: string) {

@@ -1,23 +1,13 @@
-import type { IncomingMessage } from 'node:http';
-import { sha256 } from '../crypto.ts';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { badKey } from '../auth.ts';
 import type { SensorIdentity } from '../domain.ts';
-import { HttpError, notFound, unauthorized } from '../http/problem.ts';
-import type { Route } from '../http/router.ts';
+import { allow, createRouter, jsonBody, toHttpError } from '../http/middleware.ts';
+import { HttpError, notFound } from '../http/problem.ts';
 import { MAX_INT4, parseTimestamp, pathId, Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
-import type { MeasurementFilter, MeasurementRepository, SensorRepository } from '../repositories/types.ts';
+import type { MeasurementFilter, MeasurementRepository } from '../repositories/types.ts';
 
 const MAX_FUTURE_MS = 5 * 60_000;
-
-const badKey = () => unauthorized('A valid sensor API key is required in the X-API-Key header');
-
-async function requireSensor(request: IncomingMessage, sensors: SensorRepository): Promise<SensorIdentity> {
-  const key = request.headers['x-api-key'];
-  if (typeof key !== 'string' || !key) throw badKey();
-  const sensor = await sensors.findByKeyHash(sha256(key));
-  if (!sensor) throw badKey();
-  return sensor;
-}
 
 function parseMeasurement(body: Record<string, unknown>) {
   const check = new Validator(body);
@@ -68,7 +58,19 @@ function parseFilter(query: URLSearchParams): MeasurementFilter {
   return { seriesIds, from, to, newestFirst: sort === '-timestamp', limit };
 }
 
-export function measurementRoutes(measurements: MeasurementRepository, sensors: SensorRepository): Route[] {
+/** Rejected results go to the error log (F4). */
+const logRejection: ErrorRequestHandler = (error, _req, res, next) => {
+  const { sensor } = res.locals;
+  const { status, message } = toHttpError(error);
+  if (sensor && status < 500) {
+    log.warn('measurement rejected', { sensorId: sensor.id, seriesId: sensor.seriesId, status, reason: message });
+  }
+  next(error);
+};
+
+export function measurementRoutes(measurements: MeasurementRepository, requireSensor: RequestHandler) {
+  const router = createRouter();
+
   async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
     const { value, measuredAt } = parseMeasurement(body);
     const result = await measurements.add(sensor, value, measuredAt);
@@ -81,44 +83,29 @@ export function measurementRoutes(measurements: MeasurementRepository, sensors: 
     return result;
   }
 
-  return [
-    {
-      method: 'GET',
-      path: /^\/api\/measurements$/,
-      async handler({ url }) {
-        return { status: 200, body: await measurements.list(parseFilter(url.searchParams)) };
-      },
-    },
-    {
-      method: 'POST',
-      path: /^\/api\/measurements$/,
-      async handler({ request, json }) {
-        const sensor = await requireSensor(request, sensors);
-        try {
-          const measurement = await store(sensor, await json());
-          return { status: 201, body: measurement, headers: { Location: `/api/measurements/${measurement.id}` } };
-        } catch (error) {
-          if (error instanceof HttpError) {
-            log.warn('measurement rejected', {
-              sensorId: sensor.id,
-              seriesId: sensor.seriesId,
-              status: error.status,
-              reason: error.message,
-            });
-          }
-          throw error;
-        }
-      },
-    },
-    {
-      method: 'GET',
-      path: /^\/api\/measurements\/([^/]+)$/,
-      async handler({ params }) {
-        const id = pathId(params[0], 'Measurement', Number.MAX_SAFE_INTEGER);
-        const measurement = await measurements.find(id);
-        if (!measurement) throw notFound('Measurement not found');
-        return { status: 200, body: measurement };
-      },
-    },
-  ];
+  router
+    .route('/api/measurements')
+    .all(allow('GET', 'POST'))
+    .get(async (req, res) => {
+      // Not req.query: a repeated parameter must not turn into an array.
+      const query = new URL(req.originalUrl, 'http://localhost').searchParams;
+      res.json(await measurements.list(parseFilter(query)));
+    })
+    .post(requireSensor, ...jsonBody, async (req, res) => {
+      const measurement = await store(res.locals.sensor!, req.body);
+      res.status(201).location(`/api/measurements/${measurement.id}`).json(measurement);
+    });
+
+  router
+    .route('/api/measurements/:id')
+    .all(allow('GET'))
+    .get(async (req, res) => {
+      const id = pathId(req.params.id, 'Measurement', Number.MAX_SAFE_INTEGER);
+      const measurement = await measurements.find(id);
+      if (!measurement) throw notFound('Measurement not found');
+      res.json(measurement);
+    });
+
+  router.use(logRejection);
+  return router;
 }

@@ -106,6 +106,58 @@ describe('API', () => {
     assert.equal(response.headers.get('allow'), 'GET');
   });
 
+  it('refuses every administrator operation without a token', async () => {
+    const operations = [
+      ['POST', '/api/auth/logout'],
+      ['PUT', '/api/auth/password'],
+      ['POST', '/api/series'],
+      ['PUT', `/api/series/${seriesId}`],
+      ['DELETE', `/api/series/${seriesId}`],
+      ['GET', '/api/sensors'],
+      ['POST', '/api/sensors'],
+      ['GET', `/api/sensors/${sensorId}`],
+      ['DELETE', `/api/sensors/${sensorId}`],
+    ] as const;
+    for (const [method, path] of operations) {
+      const response = await api(method, path);
+      assert.equal(response.status, 401, `${method} ${path}`);
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+    }
+  });
+
+  it('checks the path, then the method, then Accept, then the token, then the body', async () => {
+    const status = async (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+      (await fetch(url + path, { method, headers, body })).status;
+    const xml = { Accept: 'application/xml' };
+    assert.equal(await status('GET', '/api/nothing', xml), 404);
+    assert.equal(await status('GET', '/api/series/'), 404);
+    assert.equal(await status('GET', '/API/series'), 404);
+    assert.equal(await status('DELETE', '/api/series', xml), 405);
+    assert.equal(await status('POST', '/api/series', xml), 406);
+    assert.equal(await status('POST', '/api/series', { 'Content-Type': 'text/plain' }, 'x'), 401);
+    assert.equal(await status('HEAD', '/api/series'), 200);
+  });
+
+  it('answers with security headers and nothing that names the server', async () => {
+    for (const path of ['/api/series', '/api/nothing']) {
+      const { headers } = await fetch(url + path);
+      assert.equal(headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'");
+      assert.equal(headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(headers.get('cache-control'), 'no-store');
+      assert.equal(headers.get('x-powered-by'), null);
+      assert.equal(headers.get('etag'), null);
+    }
+  });
+
+  it('answers 400 to an empty body and to bytes that are not UTF-8', async () => {
+    const headers = { 'Content-Type': 'application/json', 'X-API-Key': key };
+    for (const body of ['', Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x3a, 0x31, 0x7d])]) {
+      const response = await fetch(`${url}/api/measurements`, { method: 'POST', headers, body });
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get('content-type')!, /^application\/problem\+json/);
+    }
+  });
+
   it('shows a clear message when the generator is rejected', async () => {
     const lines: string[] = [];
     const summary = await run({ target: { url, key }, value: () => 11, count: 1, interval: 1, report: (line) => lines.push(line) });
