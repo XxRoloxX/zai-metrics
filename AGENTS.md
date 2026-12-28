@@ -18,9 +18,12 @@ Skills: [verify-api](.claude/skills/verify-api/SKILL.md) after changing code,
 
 | Path | Content |
 | --- | --- |
-| `src/server.ts` | start: wait for database, migrate, create admin, listen |
+| `src/server.ts` | creates the repositories, wires them into the routes, migrates and listens |
+| `src/domain.ts` | the types the application works with and the range rule |
+| `src/repositories/` | storage interfaces in `types.ts`, PostgreSQL adapters in `postgres/` |
+| `src/db.ts` | connection pool, transactions and migrations |
 | `src/http/` | router, body parsing, Problem Details, validation |
-| `src/routes/` | one file per resource |
+| `src/routes/` | one file per resource; HTTP only, no SQL |
 | `db/migrations/` | SQL applied on start, in name order |
 | `generator/` | sensor emulator (`generate.ts`) and sample data (`seed.ts`) |
 | `test/` | tests of what the course script does not cover |
