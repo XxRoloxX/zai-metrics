@@ -2,3 +2,6 @@ node_modules/
 .env
 *.log
 .claude/settings.local.json
+upload.zip
+.env.*
+!.env.example
