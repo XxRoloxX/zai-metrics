@@ -36,6 +36,24 @@ async function post({ url, key }: Target, value: number, timestamp?: string) {
   return { status: response.status, body };
 }
 
+/** Sends one result. A network problem is an outcome; a refused key ends the run. */
+async function sendOne(target: Target, value: number, moment: Date, isHistory: boolean) {
+  let response;
+  try {
+    // Live results carry no timestamp: the server stamps them on arrival.
+    response = await post(target, value, isHistory ? moment.toISOString() : undefined);
+  } catch (error) {
+    const cause = (error as { cause?: Error }).cause ?? (error as Error);
+    return { outcome: 'failed', line: `FAILED    ${moment.toISOString()}  ${value}  (${cause.message})` } as const;
+  }
+
+  const { status, body } = response;
+  if (status === 401) throw new InvalidKeyError('The API key was refused: it is wrong or the sensor has been deregistered.');
+  if (status === 201) return { outcome: 'accepted', line: `OK        ${body.timestamp}  ${value}` } as const;
+  const line = `REJECTED  ${moment.toISOString()}  ${value}  (${status}: ${body.detail ?? 'no details'})`;
+  return { outcome: 'rejected', line } as const;
+}
+
 export async function run({ target, value, count, interval, historyEnd, report = console.log }: Run): Promise<Summary> {
   const summary: Summary = { accepted: 0, rejected: 0, failed: 0 };
   if (historyEnd && count < 1) throw new Error('A history needs a count of at least 1');
@@ -43,25 +61,9 @@ export async function run({ target, value, count, interval, historyEnd, report =
   for (let index = 0; count === 0 || index < count; index++) {
     if (!historyEnd && index > 0) await sleep(interval * 1000);
     const moment = historyEnd ? new Date(historyEnd.getTime() - (count - 1 - index) * interval * 1000) : new Date();
-    const result = value(moment);
-    try {
-      // Live results carry no timestamp: the server stamps them on arrival.
-      const { status, body } = await post(target, result, historyEnd && moment.toISOString());
-      if (status === 201) {
-        summary.accepted++;
-        report(`OK        ${body.timestamp}  ${result}`);
-      } else if (status === 401) {
-        throw new InvalidKeyError('The API key was refused: it is wrong or the sensor has been deregistered.');
-      } else {
-        summary.rejected++;
-        report(`REJECTED  ${moment.toISOString()}  ${result}  (${status}: ${body.detail ?? 'no details'})`);
-      }
-    } catch (error) {
-      if (error instanceof InvalidKeyError) throw error;
-      summary.failed++;
-      const cause = (error as { cause?: Error }).cause ?? (error as Error);
-      report(`FAILED    ${moment.toISOString()}  ${result}  (${cause.message})`);
-    }
+    const { outcome, line } = await sendOne(target, value(moment), moment, Boolean(historyEnd));
+    summary[outcome]++;
+    report(line);
   }
   return summary;
 }
