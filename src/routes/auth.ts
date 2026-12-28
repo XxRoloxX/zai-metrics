@@ -73,7 +73,7 @@ export const authRoutes: Route[] = [
         throw new HttpError(403, 'The current password is wrong');
       }
       const hash = await hashPassword(newPassword as string);
-      await transaction(async (client) => {
+      await transaction(pool, async (client) => {
         await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, session.userId]);
         // Every other session of this user ends.
         await client.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [

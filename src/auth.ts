@@ -8,6 +8,8 @@ export interface Session {
   tokenHash: Buffer;
 }
 
+export type RequireAdmin = typeof requireAdmin;
+
 /** Guards administrator operations: a valid, unexpired bearer token or 401. */
 export async function requireAdmin(request: IncomingMessage): Promise<Session> {
   const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(request.headers.authorization ?? '')?.[1];

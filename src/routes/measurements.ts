@@ -38,7 +38,7 @@ async function store(sensor: { id: number; seriesId: number }, body: Record<stri
   }
   check.check();
 
-  return transaction(async (client) => {
+  return transaction(pool, async (client) => {
     // Lock order: series first, then sensor. It matches deleting a series.
     const series = await client.query('SELECT min_value, max_value FROM series WHERE id = $1 FOR SHARE', [
       sensor.seriesId,

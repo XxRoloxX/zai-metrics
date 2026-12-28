@@ -8,7 +8,7 @@ import { log } from './logger.ts';
 export const pool = new pg.Pool({ max: 10, connectionTimeoutMillis: 5000 });
 pool.on('error', (error) => log.error('idle database connection failed', { error: error.message }));
 
-export async function transaction<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(pool: pg.Pool, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   let failure: Error | undefined;
   try {
@@ -41,7 +41,7 @@ export async function migrate(): Promise<void> {
   const directory = new URL('../db/migrations/', import.meta.url);
   const files = (await readdir(directory)).filter((name) => name.endsWith('.sql')).sort();
 
-  await transaction(async (client) => {
+  await transaction(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(826026)');
     await client.query(
       'CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',

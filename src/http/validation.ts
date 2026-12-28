@@ -1,4 +1,4 @@
-import { type FieldError, HttpError } from './problem.ts';
+import { type FieldError, HttpError, notFound } from './problem.ts';
 
 export const MAX_INT4 = 2_147_483_647;
 
@@ -75,4 +75,11 @@ export function parseId(raw: string, max = MAX_INT4): number | null {
   if (!/^\d{1,16}$/.test(raw)) return null;
   const id = Number(raw);
   return id >= 1 && id <= max ? id : null;
+}
+
+/** The identifier in a path, or 404 naming the resource. */
+export function pathId(raw: string | undefined, resource: string, max = MAX_INT4): number {
+  const id = parseId(raw ?? '', max);
+  if (id === null) throw notFound(`${resource} not found`);
+  return id;
 }
