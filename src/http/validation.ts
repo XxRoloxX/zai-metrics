@@ -22,6 +22,11 @@ export class Validator {
     return value;
   }
 
+  string(field: string): string {
+    const value = this.#body[field];
+    return typeof value === 'string' ? value : this.invalid(field, 'must be a string', '');
+  }
+
   optionalText(field: string, max: number): string | null {
     const value = this.#body[field];
     return value === undefined || value === null ? null : this.text(field, 0, max);

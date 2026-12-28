@@ -43,3 +43,21 @@ export interface MeasurementRepository {
     measuredAt: Date,
   ): Promise<Measurement | 'sensor-gone' | { outOfRange: Range }>;
 }
+
+export interface UserRepository {
+  isEmpty(): Promise<boolean>;
+  /** Does nothing when the name is already taken. */
+  create(username: string, passwordHash: string): Promise<void>;
+  findByUsername(username: string): Promise<{ id: number; passwordHash: string } | null>;
+  passwordHash(id: number): Promise<string>;
+  /** Also ends every session of the user except the one given. */
+  changePassword(id: number, passwordHash: string, keepSession: Buffer): Promise<void>;
+}
+
+export interface SessionRepository {
+  /** Also clears out expired sessions. */
+  create(tokenHash: Buffer, userId: number, ttlSeconds: number): Promise<void>;
+  /** Null when the session does not exist or has expired. */
+  findUserId(tokenHash: Buffer): Promise<number | null>;
+  remove(tokenHash: Buffer): Promise<void>;
+}

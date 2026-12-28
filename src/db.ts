@@ -1,8 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
-import { config } from './config.ts';
-import { hashPassword } from './crypto.ts';
 import { log } from './logger.ts';
 
 export const pool = new pg.Pool({ max: 10, connectionTimeoutMillis: 5000 });
@@ -53,17 +51,4 @@ export async function migrate(): Promise<void> {
       log.info('migration applied', { name });
     }
   });
-}
-
-/** Creates the first administrator. An existing password is never overwritten. */
-export async function ensureAdmin(): Promise<void> {
-  const { rowCount } = await pool.query('SELECT 1 FROM users LIMIT 1');
-  if (rowCount) return;
-  const password = config.adminPassword();
-  if (password.length < 8) throw new Error('ADMIN_PASSWORD must have at least 8 characters');
-  await pool.query('INSERT INTO users (username, password_hash) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
-    config.adminUsername,
-    await hashPassword(password),
-  ]);
-  log.info('administrator account created', { username: config.adminUsername });
 }
