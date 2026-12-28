@@ -1,5 +1,5 @@
 // What the routes need from storage. The adapters are in ./postgres.
-import type { Series, SeriesInput } from '../domain.ts';
+import type { Sensor, SensorIdentity, Series, SeriesInput } from '../domain.ts';
 
 export interface SeriesRepository {
   list(): Promise<Series[]>;
@@ -9,4 +9,14 @@ export interface SeriesRepository {
   update(id: number, input: SeriesInput): Promise<Series | 'missing' | 'excludes-results'>;
   /** Removes the series with its sensors and results. False when there is no such series. */
   remove(id: number): Promise<boolean>;
+}
+
+/** Deregistered sensors are invisible to every method. */
+export interface SensorRepository {
+  list(): Promise<Sensor[]>;
+  find(id: number): Promise<Sensor | null>;
+  findByKeyHash(keyHash: Buffer): Promise<SensorIdentity | null>;
+  create(sensor: { name: string; seriesId: number; keyHash: Buffer }): Promise<Sensor | 'unknown-series'>;
+  /** False when there is no such sensor. Its results stay. */
+  revoke(id: number): Promise<boolean>;
 }

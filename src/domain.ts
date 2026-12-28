@@ -11,3 +11,14 @@ export interface Series {
 }
 
 export type SeriesInput = Omit<Series, 'id'>;
+
+export interface Sensor {
+  id: number;
+  name: string;
+  seriesId: number;
+  createdAt: Date;
+  lastMeasurementAt: Date | null;
+}
+
+/** What a valid API key says about its sender. */
+export type SensorIdentity = Pick<Sensor, 'id' | 'seriesId'>;

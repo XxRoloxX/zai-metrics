@@ -1,10 +1,12 @@
 import type { IncomingMessage } from 'node:http';
 import { sha256 } from '../crypto.ts';
 import { pool, transaction } from '../db.ts';
+import type { SensorIdentity } from '../domain.ts';
 import { HttpError, notFound, unauthorized } from '../http/problem.ts';
 import type { Route } from '../http/router.ts';
 import { MAX_INT4, parseId, parseTimestamp, Validator } from '../http/validation.ts';
 import { log } from '../logger.ts';
+import type { SensorRepository } from '../repositories/types.ts';
 
 const COLUMNS = 'id, series_id AS "seriesId", sensor_id AS "sensorId", value, measured_at AS "timestamp"';
 const MAX_FUTURE_MS = 5 * 60_000;
@@ -14,18 +16,15 @@ const toMeasurement = (row: Record<string, unknown>) => ({ ...row, id: Number(ro
 
 const badKey = () => unauthorized('A valid sensor API key is required in the X-API-Key header');
 
-async function requireSensor(request: IncomingMessage): Promise<{ id: number; seriesId: number }> {
+async function requireSensor(request: IncomingMessage, sensors: SensorRepository): Promise<SensorIdentity> {
   const key = request.headers['x-api-key'];
   if (typeof key !== 'string' || !key) throw badKey();
-  const { rows } = await pool.query(
-    'SELECT id, series_id AS "seriesId" FROM sensors WHERE key_hash = $1 AND revoked_at IS NULL',
-    [sha256(key)],
-  );
-  if (!rows[0]) throw badKey();
-  return rows[0];
+  const sensor = await sensors.findByKeyHash(sha256(key));
+  if (!sensor) throw badKey();
+  return sensor;
 }
 
-async function store(sensor: { id: number; seriesId: number }, body: Record<string, unknown>) {
+async function store(sensor: SensorIdentity, body: Record<string, unknown>) {
   const check = new Validator(body);
   const value = check.number('value');
   let measuredAt = new Date();
@@ -99,51 +98,53 @@ function parseQuery(query: URLSearchParams) {
   return { conditions, values, direction: sort === '-timestamp' ? 'DESC' : 'ASC', limit };
 }
 
-export const measurementRoutes: Route[] = [
-  {
-    method: 'GET',
-    path: /^\/api\/measurements$/,
-    async handler({ url }) {
-      const { conditions, values, direction, limit } = parseQuery(url.searchParams);
-      const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-      const { rows } = await pool.query(
-        `SELECT ${COLUMNS} FROM measurements ${filter}
-         ORDER BY measured_at ${direction}, id ${direction} LIMIT $${values.length + 1}`,
-        [...values, limit],
-      );
-      return { status: 200, body: rows.map(toMeasurement) };
+export function measurementRoutes(sensors: SensorRepository): Route[] {
+  return [
+    {
+      method: 'GET',
+      path: /^\/api\/measurements$/,
+      async handler({ url }) {
+        const { conditions, values, direction, limit } = parseQuery(url.searchParams);
+        const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+        const { rows } = await pool.query(
+          `SELECT ${COLUMNS} FROM measurements ${filter}
+           ORDER BY measured_at ${direction}, id ${direction} LIMIT $${values.length + 1}`,
+          [...values, limit],
+        );
+        return { status: 200, body: rows.map(toMeasurement) };
+      },
     },
-  },
-  {
-    method: 'POST',
-    path: /^\/api\/measurements$/,
-    async handler({ request, json }) {
-      const sensor = await requireSensor(request);
-      try {
-        const measurement = await store(sensor, await json());
-        return { status: 201, body: measurement, headers: { Location: `/api/measurements/${measurement.id}` } };
-      } catch (error) {
-        if (error instanceof HttpError) {
-          log.warn('measurement rejected', {
-            sensorId: sensor.id,
-            seriesId: sensor.seriesId,
-            status: error.status,
-            reason: error.message,
-          });
+    {
+      method: 'POST',
+      path: /^\/api\/measurements$/,
+      async handler({ request, json }) {
+        const sensor = await requireSensor(request, sensors);
+        try {
+          const measurement = await store(sensor, await json());
+          return { status: 201, body: measurement, headers: { Location: `/api/measurements/${measurement.id}` } };
+        } catch (error) {
+          if (error instanceof HttpError) {
+            log.warn('measurement rejected', {
+              sensorId: sensor.id,
+              seriesId: sensor.seriesId,
+              status: error.status,
+              reason: error.message,
+            });
+          }
+          throw error;
         }
-        throw error;
-      }
+      },
     },
-  },
-  {
-    method: 'GET',
-    path: /^\/api\/measurements\/([^/]+)$/,
-    async handler({ params }) {
-      const id = parseId(params[0] ?? '', Number.MAX_SAFE_INTEGER);
-      const { rows } =
-        id === null ? { rows: [] } : await pool.query(`SELECT ${COLUMNS} FROM measurements WHERE id = $1`, [id]);
-      if (!rows[0]) throw notFound('Measurement not found');
-      return { status: 200, body: toMeasurement(rows[0]) };
+    {
+      method: 'GET',
+      path: /^\/api\/measurements\/([^/]+)$/,
+      async handler({ params }) {
+        const id = parseId(params[0] ?? '', Number.MAX_SAFE_INTEGER);
+        const { rows } =
+          id === null ? { rows: [] } : await pool.query(`SELECT ${COLUMNS} FROM measurements WHERE id = $1`, [id]);
+        if (!rows[0]) throw notFound('Measurement not found');
+        return { status: 200, body: toMeasurement(rows[0]) };
+      },
     },
-  },
-];
+  ];
+}
