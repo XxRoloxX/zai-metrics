@@ -166,6 +166,19 @@ docker compose exec api node generator/seed.ts
 Caddy obtains the certificate and redirects HTTP to HTTPS. Then run the course tests against
 `https://your.host.name` with the login from the server's `.env`.
 
+## Single-container build
+
+For platforms that run one image per app and have no managed TimescaleDB,
+[deploy/single-container/Dockerfile](deploy/single-container/Dockerfile) puts the database and the API into one container:
+
+- the database listens only inside the container; its files are on a persistent volume at `/data`;
+- [deploy/single-container/start.sh](deploy/single-container/start.sh) locks the data directory, so two
+  containers never use it at once during a redeploy;
+- the container serves plain HTTP on port 3000 (health check `/api/health`), so the platform
+  has to provide HTTPS.
+
+`sh deploy/single-container/pack.sh` writes `upload.zip` with that Dockerfile at its root.
+
 ## E1 submission
 
 1. API address: `https://your.host.name`
