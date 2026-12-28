@@ -19,7 +19,7 @@ Usage: node generator/generate.ts --key <API key> [options]
   --help              show this text
 
 Examples:
-  node generator/generate.ts --key KEY --history --count 48 --interval 3600 --mode sine --min -5 --max 5
+  node generator/generate.ts --key KEY --history --count 48 --interval 3600 --mode sine --min 20 --max 60
   node generator/generate.ts --key KEY --count 0 --interval 10 --mode walk --min 5 --max 60
 `;
 

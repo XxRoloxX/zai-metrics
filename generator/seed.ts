@@ -11,10 +11,10 @@ const COUNT = 48;
 const INTERVAL_SECONDS = 3600;
 
 const SAMPLES: { name: string; unit: string; minValue: number; maxValue: number; color: string; icon: string; signal: [Mode, number, number] }[] = [
-  { name: 'PM2.5, Warsaw centre', unit: 'µg/m³', minValue: 0, maxValue: 500, color: '#1f5f99', icon: 'circle', signal: ['walk', 5, 60] },
-  { name: 'PM10, Warsaw centre', unit: 'µg/m³', minValue: 0, maxValue: 600, color: '#b34700', icon: 'rect', signal: ['walk', 12, 95] },
-  { name: 'Air temperature', unit: '°C', minValue: -40, maxValue: 50, color: '#006e4f', icon: 'triangle', signal: ['sine', -6, 4] },
-  { name: 'Relative humidity', unit: '%', minValue: 0, maxValue: 100, color: '#6a3d9a', icon: 'diamond', signal: ['sine', 60, 95] },
+  { name: 'CPU load (laptop)', unit: '%', minValue: 0, maxValue: 100, color: '#1f5f99', icon: 'circle', signal: ['walk', 5, 80] },
+  { name: 'Memory use (laptop)', unit: '%', minValue: 0, maxValue: 100, color: '#b34700', icon: 'rect', signal: ['walk', 35, 75] },
+  { name: 'Request rate (web server)', unit: 'req/s', minValue: 0, maxValue: 10_000, color: '#006e4f', icon: 'triangle', signal: ['sine', 50, 400] },
+  { name: 'Request latency (web server)', unit: 'ms', minValue: 0, maxValue: 5000, color: '#6a3d9a', icon: 'diamond', signal: ['walk', 20, 180] },
 ];
 
 let token = '';

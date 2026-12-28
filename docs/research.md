@@ -8,7 +8,7 @@ As of 27 Dec 2026. "Verified" means run or read from the source at that time.
 | --- | --- |
 | Language | TypeScript on Node.js, as few dependencies as possible (Express at most; none was needed) |
 | Database | TimescaleDB |
-| Domain | air quality (plus temperature and humidity) |
+| Domain | general metrics (air quality until 28 Dec 2026); Prometheus is only the model for the topic, the course contract stays |
 | Repository | private GitHub repository |
 | Deployment | local Docker Compose for now |
 

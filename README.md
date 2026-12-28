@@ -1,7 +1,8 @@
-# Air quality measurements (ZAI 26Z)
+# Metrics collector (ZAI 26Z)
 
-REST API for collecting and presenting air quality measurements from IoT sensors, with a
-sensor emulator. It implements the course contract `zai-api-26z.yaml`. This is stage E1;
+REST API for collecting and presenting metrics such as CPU load or request latency. Agents
+act as the course's sensors and push results with their own API keys; a sensor emulator
+generates the values. It implements the course contract `zai-api-26z.yaml`. This is stage E1;
 the user interface comes in E2.
 
 ## Technology
@@ -55,7 +56,7 @@ set -a; . ./.env; set +a
 TOKEN=$(curl -s http://localhost:3000/api/auth/login -H 'Content-Type: application/json' \
   -d "{\"username\":\"$ADMIN_USERNAME\",\"password\":\"$ADMIN_PASSWORD\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
 curl -s http://localhost:3000/api/sensors -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"name":"Balcony","seriesId":3}'
+  -H 'Content-Type: application/json' -d '{"name":"Laptop","seriesId":1}'
 ```
 
 Then send results:
@@ -64,10 +65,10 @@ Then send results:
 export SENSOR_API_KEY=...   # apiKey from the answer above
 
 # 48 past results, one per hour, ending now
-node generator/generate.ts --history --count 48 --interval 3600 --mode sine --min -5 --max 5
+node generator/generate.ts --history --count 48 --interval 3600 --mode sine --min 20 --max 60
 
 # live results every 10 seconds until Ctrl+C
-node generator/generate.ts --count 0 --interval 10 --mode walk --min -5 --max 5
+node generator/generate.ts --count 0 --interval 10 --mode walk --min 5 --max 80
 ```
 
 | Option | Meaning | Default |
